@@ -109,3 +109,54 @@ TEST_SPHERE_MISS = {
     ],
     "triangles": [],
 }
+
+TEST_TRIANGLE_HIT_FRONT = {
+    "ray_origin": (5.0, 5.0, -1.0),
+    "ray_dir": (0.0, 0.0, 1.0),
+    "bv_num": 1,
+    "scene": [(47, 1, 0, 1)],
+    "bv_geometry": [(30.0, 0.0, 5.0, 5.0)],
+    "spheres": [],
+    "triangles": [
+        {
+            "origin": (0.0, 0.0, 0.0),
+            "e1": (10.0, 0.0, 0.0),
+            "e2": (0.0, 10.0, 0.0),
+            "mat": MAT_TYPE,
+        }
+    ],
+}
+
+TEST_TRIANGLE_HIT_BACK = {
+    "ray_origin": (5.0, 5.0, 1.0),
+    "ray_dir": (0.0, 0.0, -1.0),
+    "bv_num": 1,
+    "scene": [(47, 1, 0, 1)],
+    "bv_geometry": [(30.0, 0.0, 5.0, 5.0)],
+    "spheres": [],
+    "triangles": [
+        {
+            "origin": (0.0, 0.0, 0.0),
+            "e1": (10.0, 0.0, 0.0),
+            "e2": (0.0, 10.0, 0.0),
+            "mat": MAT_TYPE,
+        }
+    ],
+}
+
+TEST_TRIANGLE_MISS = {
+    "ray_origin": (20.0, 20.0, -1.0),
+    "ray_dir": (0.0, 0.0, 1.0),
+    "bv_num": 1,
+    "scene": [(47, 1, 0, 1)],
+    "bv_geometry": [(30.0, 0.0, 5.0, 5.0)],
+    "spheres": [],
+    "triangles": [
+        {
+            "origin": (0.0, 0.0, 0.0),
+            "e1": (10.0, 0.0, 0.0),
+            "e2": (0.0, 10.0, 0.0),
+            "mat": MAT_TYPE,
+        }
+    ],
+}
