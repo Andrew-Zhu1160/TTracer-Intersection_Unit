@@ -15,6 +15,8 @@ from constant.fix_scene_config import (
     TEST_TRIANGLE_HIT_FRONT,
     TEST_TRIANGLE_HIT_BACK,
     TEST_TRIANGLE_MISS,
+    TEST_GROUND_HIT,
+    TEST_GROUND_MISS,
 )
 from mocked_componenet.mock_rtu import MOCK_RTU
 from mocked_componenet.mock_sram import MockSRAM
@@ -386,16 +388,100 @@ async def test_triangle_miss(dut):
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_ground_hit(dut):
     dut._log.info("Start ground_hit")
-    clock = Clock(dut.clk, 10, units="us")
+    clock = Clock(dut.clk, 10, unit="us")
     cocotb.start_soon(clock.start())
     await _reset_dut(dut)
+
+    sram = MockSRAM(dut, "FIXED", TEST_GROUND_HIT)
+    cocotb.start_soon(sram.run("FIXED"))
+    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_GROUND_HIT)
+
+    # Start pulse
+    dut.start.value = 1
+    await ClockCycles(dut.clk, 1)
+    dut.start.value = 0
+
+    # state_q starts with S_RTU_LOAD
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 1
+    assert int(dut.done.value) == 0
+
+    seen_active = False
+    seen_checkout = False
+    completed = False
+
+    for _ in range(256):
+        if int(dut.done.value) == 1:
+            completed = True
+            break
+        if int(dut.state_q.value) == 2:
+            seen_active = True
+        if int(dut.state_d.value) == 3:
+            seen_checkout = True
+        await ClockCycles(dut.clk, 1)
+
+    assert completed
+    assert seen_active
+    assert seen_checkout
+
+    # state_q ends with S_IDLE
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 0
+
+    # Verify results
+    expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
+    _assert_full_result(expected_result, dut)
+
 
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_ground_miss(dut):
     dut._log.info("Start ground_miss")
-    clock = Clock(dut.clk, 10, units="us")
+    clock = Clock(dut.clk, 10, unit="us")
     cocotb.start_soon(clock.start())
     await _reset_dut(dut)
+
+    sram = MockSRAM(dut, "FIXED", TEST_GROUND_MISS)
+    cocotb.start_soon(sram.run("FIXED"))
+    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_GROUND_MISS)
+
+    # Start pulse
+    dut.start.value = 1
+    await ClockCycles(dut.clk, 1)
+    dut.start.value = 0
+
+    # state_q starts with S_RTU_LOAD
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 1
+    assert int(dut.done.value) == 0
+
+    seen_active = False
+    seen_checkout = False
+    completed = False
+
+    for _ in range(256):
+        if int(dut.done.value) == 1:
+            completed = True
+            break
+        if int(dut.state_q.value) == 2:
+            seen_active = True
+        if int(dut.state_d.value) == 3:
+            seen_checkout = True
+        await ClockCycles(dut.clk, 1)
+
+    assert completed
+    assert seen_active
+    assert seen_checkout
+
+    # state_q ends with S_IDLE
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 0
+
+    # Verify results
+    expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
+    _assert_full_result(expected_result, dut)
+
 
 #--------------------- BEST HIT TESTS ---------------------#
 @cocotb.test(timeout_time=5, timeout_unit="sec")

@@ -160,3 +160,27 @@ TEST_TRIANGLE_MISS = {
         }
     ],
 }
+
+TEST_GROUND_HIT = {
+    "ray_origin": (5.0, 5.0, 5.0),
+    "ray_dir": (0.0, 0.0, -1.0),
+    "bv_num": 1,
+    "scene": [(47, 1, 1, 0)],
+    "bv_geometry": [(30.0, 0.0, 5.0, 5.0)],
+    "spheres": [
+        {"radius": 2.0, "z": 0.0, "y": 0.0, "x": 20.0, "mat": MAT_TYPE}
+    ],
+    "triangles": [],
+}
+
+TEST_GROUND_MISS = {
+    "ray_origin": (5.0, 5.0, 5.0),
+    "ray_dir": (0.0, 0.0, 1.0),
+    "bv_num": 1,
+    "scene": [(47, 1, 1, 0)],
+    "bv_geometry": [(30.0, 0.0, 5.0, 5.0)],
+    "spheres": [
+        {"radius": 2.0, "z": 0.0, "y": 0.0, "x": 20.0, "mat": MAT_TYPE}
+    ],
+    "triangles": [],
+}
