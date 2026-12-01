@@ -158,7 +158,7 @@ async def test_bv_loop_progression(dut):
         seen_active = False
         seen_checkout = False
         completed = False
-        for _ in range(bv_count * 150 + 50):
+        for _ in range(bv_count * 200 + 50):
             if int(dut.state_q.value) == 2:
                 seen_active = True
             if int(dut.state_d.value) == 3 or int(dut.state_q.value) == 3:

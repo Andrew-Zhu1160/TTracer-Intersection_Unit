@@ -226,9 +226,8 @@ def _sphere_test(sram, addr, origin, direction, best_t):
 
 
 def _offset_s(along, direction, to_vec, k):
-    along_s = shift_k(along, k)
-    to_s = shift_vec(to_vec, k)
-    return vsub(scal_vec(along_s, direction, FMT_DIR), to_s)
+    slid = vsub(scal_vec(along, direction, FMT_DIR), to_vec)
+    return shift_vec(slid, k)
 
 
 def _triangle_test(sram, addr, origin, direction, best_t):
