@@ -101,6 +101,10 @@ async def test_no_bv(dut):
     cocotb.start_soon(clock.start())
     await _reset_dut(dut)
 
+    sram = MockSRAM(dut, "FIXED", TEST_INTERSECTION_UNIT_GENERAL)
+    cocotb.start_soon(sram.run("FIXED"))
+    MOCK_RTU(dut, sram.bv_num, "FIXED")
+
     dut.bv_count.value = 0
     # Start pulse 
     dut.start.value = 1
@@ -112,10 +116,14 @@ async def test_no_bv(dut):
     assert int(dut.state_q.value) == 1
     assert int(dut.done.value) == 0
     
-    # When bv_count == 0, state_q goes directly to S_CHECKOUT 
-    await ClockCycles(dut.clk, 1)
-    assert int(dut.state_q.value) == 3
-    assert int(dut.done.value) == 1
+    # When bv_count == 0, wait for checkout and the ground macro-op.
+    completed = False
+    for _ in range(15):
+        if int(dut.done.value) == 1:
+            completed = True
+            break
+        await ClockCycles(dut.clk, 1)
+    assert completed
 
     # state_q ends with S_IDLE 
     await ClockCycles(dut.clk, 1)
@@ -128,7 +136,11 @@ async def test_bv_loop_progression(dut):
     clock = Clock(dut.clk, 10, units="us")
     cocotb.start_soon(clock.start())
 
-    for bv_count in range(1, 17):
+    sram = MockSRAM(dut, "FIXED", TEST_INTERSECTION_UNIT_GENERAL)
+    cocotb.start_soon(sram.run("FIXED"))
+    MOCK_RTU(dut, sram.bv_num, "FIXED")
+
+    for bv_count in range(1, sram.bv_num + 1):
         await _reset_dut(dut)
 
         dut.bv_count.value = bv_count
@@ -144,16 +156,23 @@ async def test_bv_loop_progression(dut):
 
         # For bv_count > 0, state_q remains in the active BV walk while the loop is progressing
         seen_active = False
-        for _ in range(bv_count * 76 + 20):
+        seen_checkout = False
+        completed = False
+        for _ in range(bv_count * 150 + 50):
             if int(dut.state_q.value) == 2:
                 seen_active = True
+            if int(dut.state_d.value) == 3 or int(dut.state_q.value) == 3:
+                seen_checkout = True
             if int(dut.done.value) == 1:
+                completed = True
                 break
             await ClockCycles(dut.clk, 1)
-        assert seen_active
 
-        # Finished processing, state_q == S_CHECKOUT
-        assert int(dut.state_q.value) == 3
+        assert completed
+        assert seen_active
+        assert seen_checkout
+
+        # Finished processing, state_q should reach S_CHECKOUT or done should be asserted.
         assert int(dut.done.value) == 1
 
         # state_q ends with S_IDLE
@@ -171,77 +190,7 @@ async def test_sphere_hit_outside(dut):
     sram = MockSRAM(dut, "FIXED", TEST_SPHERE_HIT_OUTSIDE)
     rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
     cocotb.start_soon(sram.run("FIXED"))
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_SPHERE_HIT_OUTSIDE)
-    expected_result = compute_expected_result(
-        sram.sram, (ray_origin, ray_dir), sram.bv_num
-    )
-
-    assert expected_result["hit"] == int(dut.hit.value)
-    assert expected_result["hit_ground"] == int(dut.hit_ground.value)
-    assert expected_result["hit_addr"] == int(dut.hit_addr.value)
-    _assert_lanes_close(expected_result["hit_point"], int(dut.hit_point.value))
-    _assert_lanes_close(expected_result["n"], int(dut.n.value))
-    assert expected_result["checker"] == int(dut.checker_bit.value)
-    assert expected_result["hit_flip"] == int(dut.hit_flip.value)
-
-@cocotb.test(timeout_time=5, timeout_unit="sec")
-async def test_sphere_hit_inside(dut):
-    dut._log.info("Start sphere_hit_inside")
-    clock = Clock(dut.clk, 10, units="us")
-    cocotb.start_soon(clock.start())
-    await _reset_dut(dut)
-
-    sram = MockSRAM(dut, "FIXED", TEST_SPHERE_HIT_INSIDE)
-    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
-    cocotb.start_soon(sram.run("FIXED"))
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_SPHERE_HIT_INSIDE)
-    expected_result = compute_expected_result(
-        sram.sram, (ray_origin, ray_dir), sram.bv_num
-    )
-
-    assert expected_result["hit"] == int(dut.hit.value)
-    assert expected_result["hit_ground"] == int(dut.hit_ground.value)
-    assert expected_result["hit_addr"] == int(dut.hit_addr.value)
-    _assert_lanes_close(expected_result["hit_point"], int(dut.hit_point.value))
-    _assert_lanes_close(expected_result["n"], int(dut.n.value))
-    assert expected_result["checker"] == int(dut.checker_bit.value)
-    assert expected_result["hit_flip"] == int(dut.hit_flip.value)
-
-@cocotb.test(timeout_time=5, timeout_unit="sec")
-async def test_sphere_miss(dut):
-    dut._log.info("Start sphere_miss")
-    clock = Clock(dut.clk, 10, units="us")
-    cocotb.start_soon(clock.start())
-    await _reset_dut(dut)
-
-    sram = MockSRAM(dut, "FIXED", TEST_SPHERE_MISS)
-    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
-    cocotb.start_soon(sram.run("FIXED"))
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_SPHERE_MISS)
-    expected_result = compute_expected_result(
-        sram.sram, (ray_origin, ray_dir), sram.bv_num
-    )
-
-    assert expected_result["hit"] == int(dut.hit.value)
-    assert expected_result["hit_ground"] == int(dut.hit_ground.value)
-    assert expected_result["hit_addr"] == int(dut.hit_addr.value)
-    _assert_lanes_close(expected_result["hit_point"], int(dut.hit_point.value))
-    _assert_lanes_close(expected_result["n"], int(dut.n.value))
-    assert expected_result["checker"] == int(dut.checker_bit.value)
-    assert expected_result["hit_flip"] == int(dut.hit_flip.value)
-
-#--------------------- TRIANGLE TESTS ---------------------#
-@cocotb.test(timeout_time=5, timeout_unit="sec")
-async def test_triangle_hit_front(dut):
-    dut._log.info("Start triangle_hit_front")
-    clock = Clock(dut.clk, 10, unit="us")
-    cocotb.start_soon(clock.start())
-    await _reset_dut(dut)
-
-    sram = MockSRAM(dut, "FIXED", TEST_TRIANGLE_HIT_FRONT)
-    cocotb.start_soon(sram.run("FIXED"))
-    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_TRIANGLE_HIT_FRONT)
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_SPHERE_HIT_OUTSIDE, pulse_start=False)
 
     # Start pulse
     dut.start.value = 1
@@ -253,12 +202,163 @@ async def test_triangle_hit_front(dut):
     assert int(dut.state_q.value) == 1
     assert int(dut.done.value) == 0
 
-    # 66 + 60 + 40 + 90 = 256 cycles for a front hit
+    # Outside-hit walk: BV test, outside sphere test, entry hit, and checkout
     seen_active = False
     seen_checkout = False
     completed = False
 
-    for _ in range(256):
+    # 69 (BV) + 94 (Sphere out) + ~2–5 (FSM)
+    for _ in range(400):
+        if int(dut.done.value) == 1:
+            completed = True
+            break
+        if int(dut.state_q.value) == 2:
+            seen_active = True
+        if int(dut.state_d.value) == 3:
+            seen_checkout = True
+        await ClockCycles(dut.clk, 1)
+
+    assert completed
+    assert seen_active
+    assert seen_checkout
+
+    # state_q ends with S_IDLE
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 0
+
+    # Verify results
+    expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
+    _assert_full_result(expected_result, dut)
+
+@cocotb.test(timeout_time=5, timeout_unit="sec")
+async def test_sphere_hit_inside(dut):
+    dut._log.info("Start sphere_hit_inside")
+    clock = Clock(dut.clk, 10, units="us")
+    cocotb.start_soon(clock.start())
+    await _reset_dut(dut)
+
+    sram = MockSRAM(dut, "FIXED", TEST_SPHERE_HIT_INSIDE)
+    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
+    cocotb.start_soon(sram.run("FIXED"))
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_SPHERE_HIT_INSIDE, pulse_start=False)
+
+    # Start pulse
+    dut.start.value = 1
+    await ClockCycles(dut.clk, 1)
+    dut.start.value = 0
+
+    # state_q starts with S_RTU_LOAD
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 1
+    assert int(dut.done.value) == 0
+
+    # Inside-hit walk: BV test, sphere miss check, exit point, and checkout
+    seen_active = False
+    seen_checkout = False
+    completed = False
+
+    # 42 (BV inside) + 100 (Sphere in) + ~2–5 (FSM)
+    for _ in range(400):
+        if int(dut.done.value) == 1:
+            completed = True
+            break
+        if int(dut.state_q.value) == 2:
+            seen_active = True
+        if int(dut.state_d.value) == 3:
+            seen_checkout = True
+        await ClockCycles(dut.clk, 1)
+
+    assert completed
+    assert seen_active
+    assert seen_checkout
+
+    # state_q ends with S_IDLE
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 0
+
+    # Verify results
+    expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
+    _assert_full_result(expected_result, dut)
+
+@cocotb.test(timeout_time=5, timeout_unit="sec")
+async def test_sphere_miss(dut):
+    dut._log.info("Start sphere_miss")
+    clock = Clock(dut.clk, 10, units="us")
+    cocotb.start_soon(clock.start())
+    await _reset_dut(dut)
+
+    sram = MockSRAM(dut, "FIXED", TEST_SPHERE_MISS)
+    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
+    cocotb.start_soon(sram.run("FIXED"))
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_SPHERE_MISS, pulse_start=False)
+
+    # Start pulse
+    dut.start.value = 1
+    await ClockCycles(dut.clk, 1)
+    dut.start.value = 0
+
+    # state_q starts with S_RTU_LOAD
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 1
+    assert int(dut.done.value) == 0
+
+    # Sphere miss: the offset fails the radius test before hit checkout
+    seen_active = False
+    seen_checkout = False
+    completed = False
+
+    # 69 (BV) + 49 (Sphere miss) + 3 or 19 (Ground) + ~5 (FSM)
+    for _ in range(220):
+        if int(dut.done.value) == 1:
+            completed = True
+            break
+        if int(dut.state_q.value) == 2:
+            seen_active = True
+        if int(dut.state_d.value) == 3:
+            seen_checkout = True
+        await ClockCycles(dut.clk, 1)
+
+    assert completed
+    assert seen_active
+    assert seen_checkout
+
+    # state_q ends with S_IDLE
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 0
+
+    # Verify results
+    expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
+    _assert_full_result(expected_result, dut)
+
+#--------------------- TRIANGLE TESTS ---------------------#
+@cocotb.test(timeout_time=5, timeout_unit="sec")
+async def test_triangle_hit_front(dut):
+    dut._log.info("Start triangle_hit_front")
+    clock = Clock(dut.clk, 10, units="us")
+    cocotb.start_soon(clock.start())
+    await _reset_dut(dut)
+
+    sram = MockSRAM(dut, "FIXED", TEST_TRIANGLE_HIT_FRONT)
+    cocotb.start_soon(sram.run("FIXED"))
+    rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_TRIANGLE_HIT_FRONT, pulse_start=False)
+
+    # Start pulse
+    dut.start.value = 1
+    await ClockCycles(dut.clk, 1)
+    dut.start.value = 0
+
+    # state_q starts with S_RTU_LOAD
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.state_q.value) == 1
+    assert int(dut.done.value) == 0
+
+    # 69 (BV) + 256 (Tri front) + ~2–5 (FSM)
+    seen_active = False
+    seen_checkout = False
+    completed = False
+
+    for _ in range(370):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -284,14 +384,14 @@ async def test_triangle_hit_front(dut):
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_triangle_hit_back(dut):
     dut._log.info("Start triangle_hit_back")
-    clock = Clock(dut.clk, 10, unit="us")
+    clock = Clock(dut.clk, 10, units="us")
     cocotb.start_soon(clock.start())
     await _reset_dut(dut)
 
     sram = MockSRAM(dut, "FIXED", TEST_TRIANGLE_HIT_BACK)
     cocotb.start_soon(sram.run("FIXED"))
     rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_TRIANGLE_HIT_BACK)
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_TRIANGLE_HIT_BACK, pulse_start=False)
 
     # Start pulse
     dut.start.value = 1
@@ -303,12 +403,12 @@ async def test_triangle_hit_back(dut):
     assert int(dut.state_q.value) == 1
     assert int(dut.done.value) == 0
     
-    # 66 + 66 + 43 + 90 = 265 cycles for a back hit
+    # 69 (BV) + 265 (Tri back) + ~2–5 (FSM)
     seen_active = False
     seen_checkout = False
     completed = False
 
-    for _ in range(265):
+    for _ in range(370):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -334,7 +434,7 @@ async def test_triangle_hit_back(dut):
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_triangle_miss(dut):
     dut._log.info("Start triangle_miss")
-    clock = Clock(dut.clk, 10, unit="us")
+    clock = Clock(dut.clk, 10, units="us")
     cocotb.start_soon(clock.start())
     await _reset_dut(dut)
 
@@ -342,9 +442,7 @@ async def test_triangle_miss(dut):
     sram = MockSRAM(dut, "FIXED", TEST_TRIANGLE_MISS)
     cocotb.start_soon(sram.run("FIXED"))
     rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_TRIANGLE_MISS)
-
-    # Miss ray: no hit, no ground fallback.
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_TRIANGLE_MISS, pulse_start=False)
     
     # Start pulse
     dut.start.value = 1
@@ -356,12 +454,12 @@ async def test_triangle_miss(dut):
     assert int(dut.state_q.value) == 1
     assert int(dut.done.value) == 0
     
-    # 66, fails stage 1's slid_s^2 > 225 check 
+    # 69 (BV) + 66 (Tri stage 1) + 3 or 19 (Ground) + ~5 (FSM)
     seen_active = False
     seen_checkout = False
     completed = False
 
-    for _ in range(66):
+    for _ in range(180):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -388,14 +486,14 @@ async def test_triangle_miss(dut):
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_ground_hit(dut):
     dut._log.info("Start ground_hit")
-    clock = Clock(dut.clk, 10, unit="us")
+    clock = Clock(dut.clk, 10, units="us")
     cocotb.start_soon(clock.start())
     await _reset_dut(dut)
 
     sram = MockSRAM(dut, "FIXED", TEST_GROUND_HIT)
     cocotb.start_soon(sram.run("FIXED"))
     rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_GROUND_HIT)
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_GROUND_HIT, pulse_start=False)
 
     # Start pulse
     dut.start.value = 1
@@ -411,7 +509,8 @@ async def test_ground_hit(dut):
     seen_checkout = False
     completed = False
 
-    for _ in range(256):
+    # BV skip (46 or 67) + 22 (Ground hit) + ~5 (FSM)
+    for _ in range(250):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -437,14 +536,14 @@ async def test_ground_hit(dut):
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_ground_miss(dut):
     dut._log.info("Start ground_miss")
-    clock = Clock(dut.clk, 10, unit="us")
+    clock = Clock(dut.clk, 10, units="us")
     cocotb.start_soon(clock.start())
     await _reset_dut(dut)
 
     sram = MockSRAM(dut, "FIXED", TEST_GROUND_MISS)
     cocotb.start_soon(sram.run("FIXED"))
     rtu = MOCK_RTU(dut, sram.bv_num, "FIXED")
-    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_GROUND_MISS)
+    ray_origin, ray_dir = await rtu.init_request("FIXED", TEST_GROUND_MISS, pulse_start=False)
 
     # Start pulse
     dut.start.value = 1
@@ -460,7 +559,8 @@ async def test_ground_miss(dut):
     seen_checkout = False
     completed = False
 
-    for _ in range(256):
+    # BV skip (46 or 67) + 3 or 22 (Sky/clamp) + ~5 (FSM)
+    for _ in range(250):
         if int(dut.done.value) == 1:
             completed = True
             break

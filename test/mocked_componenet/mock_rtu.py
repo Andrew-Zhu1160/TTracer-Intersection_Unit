@@ -157,7 +157,7 @@ class MOCK_RTU(MOCK_MACRO_OPS):
     async def run(self, test_mode):
         await super().run(test_mode)
 
-    async def init_request(self, test_mode, fix_scene_config=None):
+    async def init_request(self, test_mode, fix_scene_config=None, pulse_start=True):
         if test_mode == "FIXED":
             if fix_scene_config is None:
                 raise ValueError("FIXED requires fix_scene_config")
@@ -173,6 +173,9 @@ class MOCK_RTU(MOCK_MACRO_OPS):
             origin, direction = generate_ray(test_mode)
         self.dut.ray_origin.value = pack_vec3_u16(*origin)
         self.dut.ray_dir.value = pack_vec3_u16(*direction)
+
+        if not pulse_start:
+            return origin, direction
 
         self.dut.start.value = 1
         await ClockCycles(self.dut.clk, 1)
