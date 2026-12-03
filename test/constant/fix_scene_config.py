@@ -184,3 +184,44 @@ TEST_GROUND_MISS = {
     ],
     "triangles": [],
 }
+
+TEST_CLOSEST_WINS = {
+    "ray_origin": (0.0, 0.0, 0.0),
+    "ray_dir": (0.0, 0.0, 1.0),
+    "bv_num": 1,
+    "scene": [(47, 1, 2, 0)],
+    "bv_geometry": [(30.0, 0.0, 0.0, 9.0)],
+    "spheres": [
+        {"radius": 2.0, "z": 12.0, "y": 0.0, "x": 0.0, "mat": MAT_TYPE},
+        {"radius": 2.0, "z": 6.0, "y": 0.0, "x": 0.0, "mat": MAT_TYPE},
+    ],
+    "triangles": [],
+}
+
+TEST_MULTI_BV = {
+    "ray_origin": (0.0, 0.0, 0.0),
+    "ray_dir": (0.0, 0.0, 1.0),
+    "bv_num": 2,
+    "scene": [(47, 1, 1, 0), (54, 1, 1, 0)],
+    "bv_geometry": [
+        (20.0, 6.0, 0.0, 0.0),
+        (20.0, 12.0, 0.0, 0.0),
+    ],
+    "spheres": [
+        {"radius": 2.0, "z": 6.0, "y": 0.0, "x": 0.0, "mat": MAT_TYPE},
+        {"radius": 2.0, "z": 12.0, "y": 0.0, "x": 0.0, "mat": MAT_TYPE},
+    ],
+    "triangles": [],
+}
+
+TEST_OBJECT_ON_SURFACE = {
+    "ray_origin": (0.0, 0.0, 0.0),
+    "ray_dir": (0.0, 0.0, 1.0),
+    "bv_num": 1,
+    "scene": [(47, 1, 1, 0)],
+    "bv_geometry": [(20.0, 0.0, 0.0, 5.0)],
+    "spheres": [
+        {"radius": 5.0, "z": 5.0, "y": 0.0, "x": 0.0, "mat": MAT_TYPE}
+    ],
+    "triangles": [],
+}
