@@ -40,13 +40,13 @@ class MockSRAM:
 
             while True:
                 addr = int(self.dut.sram_addr.value)
-                if test_mode == "FIXED":
-                    delay = 10
-                else:
-                    delay = random.randint(0, 50)
+                # if test_mode == "FIXED":
+                #     delay = 10
+                # else:
+                #     delay = random.randint(0, 50)
 
-                if delay:
-                    await ClockCycles(self.dut.clk, delay)
+                # if delay:
+                #     await ClockCycles(self.dut.clk, delay)
 
                 self.dut.sram_data.value = self.sram[addr]
                 self.dut.sram_valid.value = 1

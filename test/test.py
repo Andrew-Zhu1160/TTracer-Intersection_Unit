@@ -158,7 +158,7 @@ async def test_bv_loop_progression(dut):
         seen_active = False
         seen_checkout = False
         completed = False
-        for _ in range(bv_count * 200 + 50):
+        for _ in range(bv_count * 80 + 50):
             if int(dut.state_q.value) == 2:
                 seen_active = True
             if int(dut.state_d.value) == 3 or int(dut.state_q.value) == 3:
@@ -208,7 +208,7 @@ async def test_sphere_hit_outside(dut):
     completed = False
 
     # 69 (BV) + 94 (Sphere out) + ~2–5 (FSM)
-    for _ in range(400):
+    for _ in range(175):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -258,7 +258,7 @@ async def test_sphere_hit_inside(dut):
     completed = False
 
     # 42 (BV inside) + 100 (Sphere in) + ~2–5 (FSM)
-    for _ in range(400):
+    for _ in range(180):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -308,7 +308,7 @@ async def test_sphere_miss(dut):
     completed = False
 
     # 69 (BV) + 49 (Sphere miss) + 3 or 19 (Ground) + ~5 (FSM)
-    for _ in range(220):
+    for _ in range(150):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -358,7 +358,7 @@ async def test_triangle_hit_front(dut):
     seen_checkout = False
     completed = False
 
-    for _ in range(370):
+    for _ in range(340):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -408,7 +408,7 @@ async def test_triangle_hit_back(dut):
     seen_checkout = False
     completed = False
 
-    for _ in range(370):
+    for _ in range(350):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -459,7 +459,7 @@ async def test_triangle_miss(dut):
     seen_checkout = False
     completed = False
 
-    for _ in range(180):
+    for _ in range(170):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -510,7 +510,7 @@ async def test_ground_hit(dut):
     completed = False
 
     # BV skip (46 or 67) + 22 (Ground hit) + ~5 (FSM)
-    for _ in range(250):
+    for _ in range(140):
         if int(dut.done.value) == 1:
             completed = True
             break
@@ -560,7 +560,7 @@ async def test_ground_miss(dut):
     completed = False
 
     # BV skip (46 or 67) + 3 or 22 (Sky/clamp) + ~5 (FSM)
-    for _ in range(250):
+    for _ in range(110):
         if int(dut.done.value) == 1:
             completed = True
             break

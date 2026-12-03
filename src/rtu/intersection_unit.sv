@@ -1337,6 +1337,17 @@ module intersection_unit #(
                 bv_phase == PH_GROUND || bv_phase == PH_WIN ||
                 bv_phase == PH_TRI    || bv_phase == PH_NORM) begin
                 if (step_done) calc_stage_q <= calc_stage_d;
+
+                // A free compare never reaches the macro-op writeback below,
+                // because it answers on its own cycle and no response ever
+                // comes back. The back side flag is the one free compare that
+                // keeps a value, so it is recorded here instead: without it
+                // the triangle chain takes the negate path but never reports
+                // the back side, and stage 3 then throws the hit away.
+                if (step_done && cmp_free && calc_stage_q == TRI_BACK && res[0]) begin
+                    tri_back  <= 1'b1;
+                    cand_flip <= 1'b1;
+                end
             end else if (bv_phase == PH_HEAD) begin
                 calc_stage_q <= SP_R2;
             end else if (bv_phase == PH_READ) begin
@@ -1600,11 +1611,9 @@ module intersection_unit #(
                             end
 
                             TRI_BACK: begin
-                                // Latch result (Compare): a negative det is a back side hit
-                                if (res[0]) begin
-                                    tri_back  <= 1'b1;
-                                    cand_flip <= 1'b1;
-                                end
+                                // Nothing to keep here: a free compare answers
+                                // without a response, so the back side flag is
+                                // recorded in the step advance above instead
                             end
 
                             TRI_NEGD: begin
@@ -1755,6 +1764,9 @@ module intersection_unit #(
                              obj_tri  <= ~sram_word_q[0];
                              tri_back <= 1'b0;
                              obj_dead <= 1'b0;
+                             // each object starts with a clean flip bit, or a back
+                             // side hit would leak into the next object's result
+                             cand_flip <= 1'b0;
                              bv_phase <= sram_word_q[0] ? PH_HEAD : PH_TRI_E;
                          end
                 // w3-w6 of the object: radius first, then the centre. A sphere of
