@@ -147,12 +147,13 @@ class MOCK_RTU(MOCK_MACRO_OPS):
     dut = None
     bv_num = None
 
-    def __init__(self, dut, bv_num, test_mode):
+    def __init__(self, dut, bv_num, test_mode, start_macro=True):
         super().__init__(dut)
         self.dut = dut
         self.bv_num = bv_num
         self.dut.bv_count.value = bv_num
-        cocotb.start_soon(self.run(test_mode))
+        if start_macro:
+            cocotb.start_soon(self.run(test_mode))
 
     async def run(self, test_mode):
         await super().run(test_mode)

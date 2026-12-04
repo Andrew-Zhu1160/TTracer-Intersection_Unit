@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import os
+import math
 
 import cocotb
 from cocotb.clock import Clock
@@ -29,6 +30,12 @@ from utils.fixed_point import signed16
 test_mode = os.environ.get("TEST_MODE", "FIXED")
 LANE_EPS = 8
 
+MAX_BV_CYCLES = 69
+MAX_SPHERE_CYCLES = 100
+MAX_TRI_CYCLES = 260
+OVERHEAD_CYCLES = 30
+CYCLE_ERROR_MARGIN = 1.05   # 5% error
+
 def _unpack_zyx(bits48):
     bits48 = int(bits48) & ((1 << 48) - 1)
     x = signed16(bits48 & 0xFFFF)
@@ -36,13 +43,11 @@ def _unpack_zyx(bits48):
     z = signed16((bits48 >> 32) & 0xFFFF)
     return (x, y, z)
 
-
 def _assert_lanes_close(expected, dut_val, eps=LANE_EPS):
     exp = _unpack_zyx(expected)
     got = _unpack_zyx(dut_val)
     for e, g in zip(exp, got):
         assert abs(e - g) <= eps, (exp, got)
-
 
 async def _reset_dut(dut):
     dut.start.value = 0
@@ -60,7 +65,6 @@ async def _reset_dut(dut):
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 2)
 
-
 def _assert_full_result(expected, dut):
     assert expected["hit"] == int(dut.hit.value)
     assert expected["hit_ground"] == int(dut.hit_ground.value)
@@ -69,6 +73,34 @@ def _assert_full_result(expected, dut):
     _assert_lanes_close(expected["n"], int(dut.n.value))
     assert expected["checker"] == int(dut.checker_bit.value)
     assert expected["hit_flip"] == int(dut.hit_flip.value)
+
+# Random mix scene helpers
+def _count_random_primitives(sram, bv_num):
+    """Count sphere and triangle words represented by the generated SRAM BVs."""
+    sphere_count = 0
+    triangle_count = 0
+
+    for bv_index in range(bv_num):
+        bv_addr = 17 + 5 * bv_index
+        bv_w0 = int(sram[bv_addr])
+        primitive_addr = (bv_w0 >> 7) & 0x1FF
+        primitive_count = bv_w0 & 0x7F
+
+        for _ in range(primitive_count):
+            primitive_w0 = int(sram[primitive_addr])
+            if primitive_w0 & 1:
+                sphere_count += 1
+                primitive_addr += 7
+            else:
+                triangle_count += 1
+                primitive_addr += 12
+
+    return sphere_count, triangle_count
+
+def _random_cycle_limit(sram, bv_num):
+    sphere_count, triangle_count = _count_random_primitives(sram, bv_num)
+    estimated_cycles = (bv_num * MAX_BV_CYCLES + sphere_count * MAX_SPHERE_CYCLES + triangle_count * MAX_TRI_CYCLES + OVERHEAD_CYCLES)
+    return math.ceil(estimated_cycles * CYCLE_ERROR_MARGIN), sphere_count, triangle_count
 
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_intersection_unit(dut):
@@ -383,7 +415,6 @@ async def test_triangle_hit_front(dut):
     expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
     _assert_full_result(expected_result, dut)
 
-
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_triangle_hit_back(dut):
     dut._log.info("Start triangle_hit_back")
@@ -432,7 +463,6 @@ async def test_triangle_hit_back(dut):
     # Verify results  
     expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
     _assert_full_result(expected_result, dut)
-
 
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_triangle_miss(dut):
@@ -484,7 +514,6 @@ async def test_triangle_miss(dut):
     expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
     _assert_full_result(expected_result, dut)
 
-
 #--------------------- GROUND TESTS ---------------------#
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_ground_hit(dut):
@@ -535,7 +564,6 @@ async def test_ground_hit(dut):
     expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
     _assert_full_result(expected_result, dut)
 
-
 @cocotb.test(timeout_time=5, timeout_unit="sec")
 async def test_ground_miss(dut):
     dut._log.info("Start ground_miss")
@@ -584,7 +612,6 @@ async def test_ground_miss(dut):
     # Verify results
     expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
     _assert_full_result(expected_result, dut)
-
 
 #--------------------- BEST HIT TESTS ---------------------#
 @cocotb.test(timeout_time=5, timeout_unit="sec")
@@ -733,3 +760,73 @@ async def test_object_on_surface(dut):
     # Verify results
     expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
     _assert_full_result(expected_result, dut)
+
+#--------------------- RANDOM TEST DRAFT ---------------------#
+def _stop_task(task):
+    if task is None:
+        return
+    if hasattr(task, "kill"):
+        task.kill()
+    elif hasattr(task, "cancel"):
+        task.cancel()
+
+async def _run_random_mixed_scene(dut, iteration):
+    random_mode = "RANDOM"
+    await _reset_dut(dut)
+
+    sram = MockSRAM(dut, random_mode)
+    rtu = MOCK_RTU(dut, sram.bv_num, random_mode, start_macro=False)
+
+    sram_task = cocotb.start_soon(sram.run(random_mode))
+    rtu_task = cocotb.start_soon(rtu.run(random_mode))
+
+    try:
+        ray_origin, ray_dir = await rtu.init_request(random_mode, pulse_start=False)
+        max_cycles, sphere_count, triangle_count = _random_cycle_limit(sram.sram, sram.bv_num)
+        dut._log.info("Random scene %d: bv_num=%d spheres=%d triangles=%d max_cycles=%d",
+                      iteration, sram.bv_num, sphere_count, triangle_count, max_cycles,)
+
+        dut.start.value = 1
+        await ClockCycles(dut.clk, 1)
+        dut.start.value = 0
+
+        await ClockCycles(dut.clk, 1)
+        assert int(dut.state_q.value) == 1
+        assert int(dut.done.value) == 0
+
+        seen_active = False
+        seen_checkout = False
+        completed = False
+
+        for _ in range(max_cycles):
+            if int(dut.done.value) == 1:
+                completed = True
+                break
+            if int(dut.state_q.value) == 2:
+                seen_active = True
+            if int(dut.state_d.value) == 3:
+                seen_checkout = True
+            await ClockCycles(dut.clk, 1)
+
+        assert completed, "Random mixed scene timed out"
+        assert seen_active
+        assert seen_checkout
+
+        await ClockCycles(dut.clk, 1)
+        assert int(dut.state_q.value) == 0
+
+        expected_result = compute_expected_result(sram.sram, (ray_origin, ray_dir), sram.bv_num)
+        _assert_full_result(expected_result, dut)
+    finally:
+        _stop_task(rtu_task)
+        _stop_task(sram_task)
+
+
+@cocotb.test(timeout_time=60, timeout_unit="sec")
+async def test_random_mixed(dut):
+    dut._log.info("Start random_mixed: 10 random scenes")
+    clock = Clock(dut.clk, 10, units="us")
+    cocotb.start_soon(clock.start())
+
+    for iteration in range(10):
+        await _run_random_mixed_scene(dut, iteration)
